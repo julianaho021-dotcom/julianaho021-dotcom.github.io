@@ -1,0 +1,19 @@
+{
+ "name": "Hörnli",
+ "short_name": "Hörnli",
+ "id": "/hornli/",
+ "start_url": "/hornli/?app=1",
+ "scope": "/hornli/",
+ "display": "standalone",
+ "orientation": "landscape",
+ "theme_color": "#10202e",
+ "background_color": "#10202e",
+ "icons": [
+  {
+   "src": "/hornli/icon.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "any"
+  }
+ ]
+}
