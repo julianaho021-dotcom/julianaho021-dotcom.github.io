@@ -47,6 +47,7 @@ jobs:
       - name: Build
         run: |
           npm i -g @meta-quest/bubblewrap-cli@1.24.1
+          [ -e "$ANDROID_HOME/tools" ] || sudo ln -s "$ANDROID_HOME/cmdline-tools/latest" "$ANDROID_HOME/tools"
           mkdir -p ~/.bubblewrap app; echo "{\"jdkPath\":\"$JAVA_HOME\",\"androidSdkPath\":\"$ANDROID_HOME\"}" > ~/.bubblewrap/config.json
           cp /tmp/app.keystore app/; cd app
           cat > twa-manifest.json <<J
