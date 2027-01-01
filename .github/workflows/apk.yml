@@ -3,11 +3,9 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['hornli/**', '.github/workflows/apk.yml']
+    paths: ['games.json', 'hornli/**', 'wingjack/**', '.github/workflows/apk.yml']
 permissions: {contents: write, pages: write}
 concurrency: apk
-env:
-  PKG: io.github.hornli.climb
 jobs:
   apk:
     runs-on: ubuntu-latest
@@ -34,7 +32,7 @@ jobs:
           echo "BUBBLEWRAP_KEYSTORE_PASSWORD=$PW" >> $GITHUB_ENV; echo "BUBBLEWRAP_KEY_PASSWORD=$PW" >> $GITHUB_ENV
           SHA=$(keytool -list -v -keystore /tmp/app.keystore -alias app -storepass:env PW | sed -n 's/.*SHA256: //p' | head -1)
           mkdir -p .well-known
-          printf '[{"relation":["delegate_permission/common.handle_all_urls"],"target":{"namespace":"android_app","package_name":"%s","sha256_cert_fingerprints":["%s"]}}]\n' "$PKG" "$SHA" > .well-known/assetlinks.json
+          jq -c --arg s "$SHA" '[.[]|{relation:["delegate_permission/common.handle_all_urls"],target:{namespace:"android_app",package_name:.pkg,sha256_cert_fingerprints:[$s]}}]' games.json > .well-known/assetlinks.json
           git config user.name github-actions; git config user.email github-actions@users.noreply.github.com
           git add .well-known; git commit -m "Asset links for the app" && git push || true
       - name: Wait until the website is live
@@ -42,23 +40,27 @@ jobs:
         run: |
           gh api -X POST repos/$GITHUB_REPOSITORY/pages/builds || true
           HOST=$(echo "$GITHUB_REPOSITORY_OWNER" | tr A-Z a-z).github.io; echo "HOST=$HOST" >> $GITHUB_ENV
-          for i in $(seq 60); do curl -fsS "https://$HOST/.well-known/assetlinks.json?$i" | cmp -s - .well-known/assetlinks.json && curl -fsSo /dev/null "https://$HOST/hornli/icon.png" && exit 0; sleep 10; done
+          for i in $(seq 60); do curl -fsS "https://$HOST/.well-known/assetlinks.json?$i" | cmp -s - .well-known/assetlinks.json && (for d in $(jq -r .[].dir games.json); do curl -fsSo /dev/null "https://$HOST/$d/icon.png" || exit 1; done) && exit 0; sleep 10; done
           echo "::error::The website is not live. Check Settings > Pages"; exit 1
       - name: Build
         run: |
           npm i -g @meta-quest/bubblewrap-cli@1.24.1
           [ -e "$ANDROID_HOME/tools" ] || sudo ln -s "$ANDROID_HOME/cmdline-tools/latest" "$ANDROID_HOME/tools"
           mkdir -p ~/.bubblewrap app; echo "{\"jdkPath\":\"$JAVA_HOME\",\"androidSdkPath\":\"$ANDROID_HOME\"}" > ~/.bubblewrap/config.json
-          cp /tmp/app.keystore app/; cd app
-          cat > twa-manifest.json <<J
-          {"packageId":"$PKG","host":"$HOST","name":"Hörnli","launcherName":"Hörnli","display":"standalone","orientation":"landscape","themeColor":"#10202E","themeColorDark":"#10202E","navigationColor":"#10202E","navigationColorDark":"#10202E","navigationDividerColor":"#10202E","navigationDividerColorDark":"#10202E","backgroundColor":"#10202E","enableNotifications":false,"startUrl":"/hornli/?app=1","iconUrl":"https://$HOST/hornli/icon.png","splashScreenFadeOutDuration":300,"signingKey":{"path":"./app.keystore","alias":"app"},"appVersionName":"1.$GITHUB_RUN_NUMBER","appVersionCode":$GITHUB_RUN_NUMBER,"shortcuts":[],"generatorApp":"bubblewrap-cli","webManifestUrl":"https://$HOST/hornli/manifest.webmanifest","fallbackType":"customtabs","features":{},"enableSiteSettingsShortcut":false,"isChromeOSOnly":false,"isMetaQuest":true,"horizonOSAppMode":"immersive","fullScopeUrl":"https://$HOST/hornli/","minSdkVersion":29,"fingerprints":[]}
+          mkdir -p out
+          jq -r '.[]|[.dir,.pkg,.name,.file]|@tsv' games.json > /tmp/games
+          while IFS=$'\t' read -r D PKG NAME FILE <&3; do
+            mkdir -p app/$D; cp /tmp/app.keystore app/$D/; cd app/$D
+            cat > twa-manifest.json <<J
+          {"packageId":"$PKG","host":"$HOST","name":"$NAME","launcherName":"$NAME","display":"standalone","orientation":"landscape","themeColor":"#10202E","themeColorDark":"#10202E","navigationColor":"#10202E","navigationColorDark":"#10202E","navigationDividerColor":"#10202E","navigationDividerColorDark":"#10202E","backgroundColor":"#10202E","enableNotifications":false,"startUrl":"/$D/?app=1","iconUrl":"https://$HOST/$D/icon.png","splashScreenFadeOutDuration":300,"signingKey":{"path":"./app.keystore","alias":"app"},"appVersionName":"1.$GITHUB_RUN_NUMBER","appVersionCode":$GITHUB_RUN_NUMBER,"shortcuts":[],"generatorApp":"bubblewrap-cli","webManifestUrl":"https://$HOST/$D/manifest.webmanifest","fallbackType":"customtabs","features":{},"enableSiteSettingsShortcut":false,"isChromeOSOnly":false,"isMetaQuest":true,"horizonOSAppMode":"immersive","fullScopeUrl":"https://$HOST/$D/","minSdkVersion":29,"fingerprints":[]}
           J
-          yes | bubblewrap update --skipVersionUpgrade
-          sed -i 's/jcenter()/mavenCentral()/' build.gradle; sed -i -E 's/targetSdk(Version)? +=? *[0-9]+/targetSdkVersion 34/' app/build.gradle
-          yes | bubblewrap build --skipPwaValidation
-          mv app-release-signed.apk ../Hornli.apk
+            yes | bubblewrap update --skipVersionUpgrade
+            sed -i 's/jcenter()/mavenCentral()/' build.gradle; sed -i -E 's/targetSdk(Version)? +=? *[0-9]+/targetSdkVersion 34/' app/build.gradle
+            yes | bubblewrap build --skipPwaValidation
+            mv app-release-signed.apk ../../out/$FILE.apk; cd ../..
+          done 3< /tmp/games
       - uses: actions/upload-artifact@v4
-        with: {name: Hornli-apk, path: Hornli.apk}
+        with: {name: apks, path: out}
       - name: Put it up for download
         env: {GH_TOKEN: '${{ github.token }}'}
-        run: gh release create "v1.$GITHUB_RUN_NUMBER" Hornli.apk --title "Hörnli 1.$GITHUB_RUN_NUMBER" --notes "Hörnli for Meta Quest"
+        run: gh release create "v1.$GITHUB_RUN_NUMBER" out/*.apk --title "Games 1.$GITHUB_RUN_NUMBER" --notes "Hörnli and Wingjack for Meta Quest"

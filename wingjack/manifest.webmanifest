@@ -1,0 +1,19 @@
+{
+ "name": "Wingjack",
+ "short_name": "Wingjack",
+ "id": "/wingjack/",
+ "start_url": "/wingjack/?app=1",
+ "scope": "/wingjack/",
+ "display": "standalone",
+ "orientation": "landscape",
+ "theme_color": "#1c2f4a",
+ "background_color": "#1c2f4a",
+ "icons": [
+  {
+   "src": "/wingjack/icon.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "any"
+  }
+ ]
+}

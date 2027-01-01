@@ -1,0 +1,14 @@
+[
+ {
+  "dir": "hornli",
+  "pkg": "io.github.hornli.climb",
+  "name": "Hörnli",
+  "file": "Hornli"
+ },
+ {
+  "dir": "wingjack",
+  "pkg": "io.github.wingjack.plane",
+  "name": "Wingjack",
+  "file": "Wingjack"
+ }
+]
